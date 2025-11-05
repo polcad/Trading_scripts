@@ -1,0 +1,150 @@
+//@version=5
+indicator("Zoom sessions manager - Józek edition v 1.0", overlay=true)
+
+// Kolory i opcje wizualne
+var color_fill_closing = input.color(color.new(color.green, 85), "Closing Prices Fill Color")
+var color_fill_wicks = input.color(color.new(color.blue, 85), "Wicks Fill Color")
+var border_color_closing = input.color(color.red, "Closing Prices Border Color")
+var border_color_wicks = input.color(color.blue, "Wicks Border Color")
+var border_width = input.int(1, "Border Width")
+var dashed_line_style = line.style_dashed
+
+var show_middle_line = input.bool(true, "Show Middle Line")
+var middle_line_color_closing = input.color(color.red, "Middle Line Color (Closing)")
+var middle_line_width_closing = input.int(2, "Middle Line Width (Closing)")
+var middle_line_color_wicks = input.color(color.orange, "Middle Line Color (Wicks)")
+var middle_line_width_wicks = input.int(2, "Middle Line Width (Wicks)")
+
+// Opcje sesji azjatyckiej (osobne rysowanie)
+group_asian_session_options = "Asian Session Options"
+drawing_mode_asian = input.string("Both", title="Asian Session Drawing Mode", options=["Both", "Closing Only", "Wicks Only"], group=group_asian_session_options)
+show_session_label_asian = input.bool(true, title="Show Asian Session Label", group=group_asian_session_options)
+session_label_asian = input.string("Asia", title="Asian Session Label", group=group_asian_session_options)
+
+// Możliwość edycji godzin sesji azjatyckiej
+session_hours_asian = input.string("0000-0800", title="Asian Session Hours", group=group_asian_session_options)
+session_timezone = "Europe/Warsaw"
+
+// Sekcja dla dodatkowej sesji
+show_additional_session = input.bool(false, title="Show Additional Session (e.g., New York)", group="Additional Session")
+additional_session_hours = input.session("1300-2200", title="Additional Session Hours", group="Additional Session")
+
+// Nowa sekcja "Additional Session Options"
+group_additional_session_options = "Additional Session Options"
+drawing_mode_additional = input.string("Both", title="Additional Session Drawing Mode", options=["Both", "Closing Only", "Wicks Only"], group=group_additional_session_options)
+show_session_label_additional = input.bool(true, title="Show Additional Session Label", group=group_additional_session_options)
+additional_session_label = input.string("New York", title="Additional Session Label", group=group_additional_session_options)
+
+// Funkcja do rysowania prostokątów
+draw_session_box(start_time, end_time, high_val, low_val, mid_val, border_color, fill_color, border_style) =>
+    box.new(left=start_time, right=end_time, top=high_val, bottom=low_val, xloc=xloc.bar_time, border_color=border_color, border_width=border_width, bgcolor=fill_color, border_style=border_style)
+
+// Funkcja do rysowania linii środkowych
+draw_middle_line(start_time, end_time, mid_val, line_color, line_width, line_style) =>
+    if show_middle_line
+        line.new(x1=start_time, y1=mid_val, x2=end_time, y2=mid_val, xloc=xloc.bar_time, color=line_color, width=line_width, style=line_style)
+
+// Zmienne sesji azjatyckiej
+var float session_high_closing_asian = na
+var float session_low_closing_asian = na
+var float session_high_wicks_asian = na
+var float session_low_wicks_asian = na
+var float session_mid_closing_asian = na
+var float session_mid_wicks_asian = na
+var int session_start_time_asian = na
+var int session_end_time_asian = na
+var bool in_session_asian = false
+
+// Logika do zbierania danych dla sesji azjatyckiej
+is_asian_session = (time(timeframe.period, session_hours_asian, session_timezone))
+
+if (is_asian_session and not in_session_asian)
+    session_start_time_asian := time
+    session_high_closing_asian := close
+    session_low_closing_asian := close
+    session_high_wicks_asian := high
+    session_low_wicks_asian := low
+    in_session_asian := true
+
+if (in_session_asian)
+    session_high_closing_asian := math.max(session_high_closing_asian, close)
+    session_low_closing_asian := math.min(session_low_closing_asian, close)
+    session_high_wicks_asian := math.max(session_high_wicks_asian, high)
+    session_low_wicks_asian := math.min(session_low_wicks_asian, low)
+    session_end_time_asian := time
+
+if (not is_asian_session and in_session_asian)
+    // Obliczanie środków sesji
+    session_mid_closing_asian := (session_high_closing_asian + session_low_closing_asian) / 2
+    session_mid_wicks_asian := (session_high_wicks_asian + session_low_wicks_asian) / 2
+
+    // Rysowanie zależne od wybranego trybu dla sesji Azjatyckiej
+    if drawing_mode_asian == "Both" or drawing_mode_asian == "Wicks Only"
+        draw_session_box(session_start_time_asian, session_end_time_asian, session_high_wicks_asian, session_low_wicks_asian, session_mid_wicks_asian, border_color_wicks, color_fill_wicks, dashed_line_style)
+
+    if drawing_mode_asian == "Both" or drawing_mode_asian == "Closing Only"
+        draw_session_box(session_start_time_asian, session_end_time_asian, session_high_closing_asian, session_low_closing_asian, session_mid_closing_asian, border_color_closing, color_fill_closing, line.style_solid)
+
+    // Rysowanie linii środkowych
+    if drawing_mode_asian == "Both" or drawing_mode_asian == "Wicks Only"
+        draw_middle_line(session_start_time_asian, session_end_time_asian, session_mid_wicks_asian, middle_line_color_wicks, middle_line_width_wicks, dashed_line_style)
+    
+    if drawing_mode_asian == "Both" or drawing_mode_asian == "Closing Only"
+        draw_middle_line(session_start_time_asian, session_end_time_asian, session_mid_closing_asian, middle_line_color_closing, middle_line_width_closing, line.style_solid)
+
+    // Wyświetlenie opisu sesji na wykresie
+    if show_session_label_asian
+        label.new(x=int(math.round(session_start_time_asian + 60 * 60 * 1000 * 1.5)), 
+                  y=session_high_wicks_asian + 10 * syminfo.mintick,
+                  text=session_label_asian,
+                  style=label.style_label_down,
+                  color=color.black,
+                  textcolor=color.white,
+                  xloc=xloc.bar_time,
+                  size=size.normal)
+
+    // Resetowanie zmiennych
+    session_high_closing_asian := na
+    session_low_closing_asian := na
+    session_high_wicks_asian := na
+    session_low_wicks_asian := na
+    session_start_time_asian := na
+    session_end_time_asian := na
+    in_session_asian := false
+
+// Zmienne sesji dodatkowej (np. nowojorskiej)
+var float session_high_closing_additional = na
+var float session_low_closing_additional = na
+var float session_high_wicks_additional = na
+var float session_low_wicks_additional = na
+var float session_mid_closing_additional = na
+var float session_mid_wicks_additional = na
+var int session_start_time_additional = na
+var int session_end_time_additional = na
+var bool in_session_additional = false
+
+// Logika do dodatkowej sesji (np. nowojorskiej)
+if show_additional_session
+    is_additional_session = (time(timeframe.period, additional_session_hours))
+
+    if (is_additional_session and not in_session_additional)
+        session_start_time_additional := time
+        session_high_closing_additional := close
+        session_low_closing_additional := close
+        session_high_wicks_additional := high
+        session_low_wicks_additional := low
+        in_session_additional := true
+
+    if (in_session_additional)
+        session_high_closing_additional := math.max(session_high_closing_additional, close)
+        session_low_closing_additional := math.min(session_low_closing_additional, close)
+        session_high_wicks_additional := math.max(session_high_wicks_additional, high)
+        session_low_wicks_additional := math.min(session_low_wicks_additional, low)
+        session_end_time_additional := time
+
+    if (not is_additional_session and in_session_additional)
+        // Obliczanie środków sesji
+        session_mid_closing_additional := (session_high_closing_additional + session_low_closing_additional) / 2
+        session_mid_wicks_additional := (session_high_wicks_additional + session_low_wicks_additional) / 2
+
+        // Rysowanie ...

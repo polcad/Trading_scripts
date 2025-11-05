@@ -1,0 +1,192 @@
+//@version=5
+indicator(".", overlay=true, max_lines_count=500, max_boxes_count=500, max_labels_count=300)
+
+k = input.int(10, ".")
+Z = input.string("Europe/Warsaw", ".")
+A = "0000-0800"
+P = "0801-2359"
+V = input.bool(true, ".")
+E = input.string("0800-1430", ".")
+
+t(m)=> m==1?0:m==2?3:m==3?2:m==4?5:m==5?0:m==6?3:m==7?5:m==8?1:m==9?4:m==10?6:m==11?2:4
+d(_y,_m,_d)=>
+    y=_y
+    m=_m
+    g=_d
+    y1 = m<3 ? (y-1) : y
+    (y1+math.floor(y1/4)-math.floor(y1/100)+math.floor(y1/400)+t(m)+g)%7
+s(_y,_m,_d)=> d(_y,_m,_d)==0
+n(_y,_m,_n)=>
+    int c=0
+    int r=na
+    for q=1 to 31
+        x=timestamp(Z,_y,_m,q,0,0)
+        if na(x)
+            break
+        if s(_y,_m,q)
+            c+=1
+            if c==_n
+                r:=q
+                break
+    r
+l(_y,_m)=>
+    int L=na
+    for q=31 to 1
+        if not na(timestamp(Z,_y,_m,q,0,0))
+            L:=q
+            break
+    int R=L
+    for q=L to 1
+        if s(_y,_m,q)
+            R:=q
+            break
+    R
+
+Y=year
+uS=n(Y,3,2)
+eS=l(Y,3)
+eE=l(Y,10)
+uE=n(Y,11,1)
+U=timestamp(Z,Y,3,uS,0,0)
+ES=timestamp(Z,Y,3,eS,0,0)
+EE=timestamp(Z,Y,10,eE,0,0)
+UE=timestamp(Z,Y,11,uE,0,0)
+G1=time>=U and time<ES
+G2=time>=EE and time<UE
+US=(G1 or G2)?"1430-2100":"1530-2200"
+
+a=not na(time(timeframe.period,A,Z))
+p=not na(time(timeframe.period,P,Z))
+as_= a and not a[1]
+ae_= not a and a[1]
+ps_= p and not p[1]
+pe_= not p and p[1]
+e=not na(time(timeframe.period,E,Z))
+es=e and not e[1]
+ee=not e and e[1]
+u=not na(time(timeframe.period,US,Z))
+us=u and not u[1]
+ue=not u and u[1]
+
+var line[] Ls=array.new_line()
+var label[] Lb=array.new_label()
+g(mx)=>
+    while array.size(Ls)>mx
+        q=array.shift(Ls)
+        line.delete(q)
+    while array.size(Lb)>mx
+        w=array.shift(Lb)
+        label.delete(w)
+h(ti,cl,tx)=>
+    ln=line.new(ti,1e10,ti,-1e10,xloc=xloc.bar_time,extend=extend.none,color=cl,width=2,style=line.style_dashed)
+    lb=label.new(ti,low,tx,xloc=xloc.bar_time,style=label.style_label_down,textcolor=color.black,color=color.new(cl,75),size=size.tiny)
+    array.push(Ls,ln), array.push(Lb,lb)
+    g(300)
+if V
+    if es
+        h(time,color.new(#2196F3,0),"")
+    if ee
+        h(time,color.new(#2196F3,0),"")
+    if us
+        h(time,color.white,"")
+    if ue
+        h(time,color.white,"")
+
+var float H=na
+var float Lw=na
+var box[]  B=array.new_box()
+var line[] M=array.new_line()
+var box[]  UB=array.new_box()
+var box[]  DB=array.new_box()
+var line[] UM=array.new_line()
+var line[] DM=array.new_line()
+var int[]  PS=array.new_int()
+c()=>
+    while array.size(B)>k
+        bx=array.shift(B)
+        if not na(bx)
+            box.delete(bx)
+        ln=array.shift(M)
+        if not na(ln)
+            line.delete(ln)
+        ub=array.shift(UB)
+        if not na(ub)
+            box.delete(ub)
+        db=array.shift(DB)
+        if not na(db)
+            box.delete(db)
+        ul=array.shift(UM)
+        if not na(ul)
+            line.delete(ul)
+        dl=array.shift(DM)
+        if not na(dl)
+            line.delete(dl)
+        _ps=array.shift(PS)
+i()=> array.size(B)-1
+
+if as_
+    H:=high, Lw:=low
+    bz=box.new(time,H,time,Lw,xloc=xloc.bar_time,bgcolor=color.new(#FFD54F,85),border_color=color.new(#FFD54F,0))
+    m=(H+Lw)*0.5
+    ml=line.new(time,m,time,m,xloc=xloc.bar_time,extend=extend.none,style=line.style_dashed,color=color.new(#FFD54F,0),width=2)
+    array.push(B,bz), array.push(M,ml), array.push(UB,na), array.push(DB,na), array.push(UM,na), array.push(DM,na), array.push(PS,na)
+    c()
+if a
+    H:=math.max(H,high), Lw:=math.min(Lw,low)
+    ix=i()
+    if ix>=0
+        bz=array.get(B,ix)
+        if not na(bz)
+            box.set_top(bz,H), box.set_bottom(bz,Lw), box.set_right(bz,time)
+        ml=array.get(M,ix)
+        if not na(ml)
+            m=(H+Lw)*0.5
+            line.set_y1(ml,m), line.set_y2(ml,m), line.set_x2(ml,time)
+if ae_
+    ix=i()
+    if ix>=0
+        bz=array.get(B,ix)
+        if not na(bz)
+            box.set_right(bz,time)
+if ps_ and not na(H) and not na(Lw)
+    ix=i()
+    if ix>=0
+        r=H-Lw
+        ut=H+r
+        ub=box.new(time,ut,time,H,xloc=xloc.bar_time,bgcolor=color.new(#A5D6A7,85),border_color=color.new(#A5D6A7,0))
+        uy=(ut+H)*0.5
+        ul=line.new(time,uy,time,uy,xloc=xloc.bar_time,extend=extend.right,style=line.style_dashed,color=color.new(#66BB6A,0),width=2)
+        dbb=Lw-r
+        db=box.new(time,Lw,time,dbb,xloc=xloc.bar_time,bgcolor=color.new(#EF9A9A,85),border_color=color.new(#EF9A9A,0))
+        dy=(Lw+dbb)*0.5
+        dl=line.new(time,dy,time,dy,xloc=xloc.bar_time,extend=extend.right,style=line.style_dashed,color=color.new(#E57373,0),width=2)
+        array.set(UB,ix,ub), array.set(DB,ix,db), array.set(UM,ix,ul), array.set(DM,ix,dl), array.set(PS,ix,time)
+if p
+    ix=i()
+    if ix>=0
+        ps=array.get(PS,ix)
+        if not na(ps)
+            r=H-Lw
+            ub=array.get(UB,ix)
+            if not na(ub)
+                box.set_left(ub,ps), box.set_right(ub,time), box.set_bottom(ub,H), box.set_top(ub,H+r)
+                ul=array.get(UM,ix)
+                if not na(ul)
+                    uy=(box.get_top(ub)+box.get_bottom(ub))*0.5
+                    line.set_y1(ul,uy), line.set_y2(ul,uy), line.set_x2(ul,time)
+            db=array.get(DB,ix)
+            if not na(db)
+                box.set_left(db,ps), box.set_right(db,time), box.set_top(db,Lw), box.set_bottom(db,Lw-r)
+                dl=array.get(DM,ix)
+                if not na(dl)
+                    dy=(box.get_top(db)+box.get_bottom(db))*0.5
+                    line.set_y1(dl,dy), line.set_y2(dl,dy), line.set_x2(dl,time)
+if pe_
+    ix=i()
+    if ix>=0
+        ub=array.get(UB,ix)
+        if not na(ub)
+            box.set_right(ub,time)
+        db=array.get(DB,ix)
+        if not na(db)
+            box.set_right(db,time)

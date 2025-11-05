@@ -1,0 +1,202 @@
+//@version=5
+indicator("BANKOMAT - Jozek by Bomba", overlay=true, max_lines_count=500, max_boxes_count=500, max_labels_count=300)
+
+kS = input.int(10, "Ile sesji trzymać (historia)", minval=1, maxval=100)
+TZ = input.string("Europe/Warsaw", "Strefa czasowa (PL)")
+SA = "0000-0800"
+SP = "0801-2359"
+
+t(m)=>
+    m==1?0:m==2?3:m==3?2:m==4?5:m==5?0:m==6?3:m==7?5:m==8?1:m==9?4:m==10?6:m==11?2:4
+
+dw(_y,_m,_d)=>
+    y = _y
+    m = _m
+    d = _d
+    yA = m < 3 ? (y - 1) : y
+    (yA + math.floor(yA/4) - math.floor(yA/100) + math.floor(yA/400) + t(m) + d) % 7
+
+isSun(_y,_m,_d)=> dw(_y,_m,_d)==0
+
+nthSun(_y,_m,_n)=>
+    int c = 0
+    int day = na
+    for d = 1 to 31
+        ts = timestamp(TZ, _y, _m, d, 0, 0)
+        if na(ts)
+            break
+        if isSun(_y,_m,d)
+            c += 1
+            if c == _n
+                day := d
+                break
+    day
+
+lastSun(_y,_m)=>
+    int ld = na
+    for d = 31 to 1
+        if not na(timestamp(TZ, _y, _m, d, 0, 0))
+            ld := d
+            break
+    int day = ld
+    for d = ld to 1
+        if isSun(_y,_m,d)
+            day := d
+            break
+    day
+
+_y = year
+usMar = nthSun(_y, 3, 2)
+euMar = lastSun(_y, 3)
+euOct = lastSun(_y, 10)
+usNov = nthSun(_y, 11, 1)
+tsUSs = timestamp(TZ, _y, 3,  usMar, 0, 0)
+tsEUs = timestamp(TZ, _y, 3,  euMar, 0, 0)
+tsEUe = timestamp(TZ, _y, 10, euOct, 0, 0)
+tsUSe = timestamp(TZ, _y, 11, usNov, 0, 0)
+spr = time >= tsUSs and time < tsEUs
+aut = time >= tsEUe and time < tsUSe
+__tmp = (spr or aut) ? "1430-2100" : "1530-2200"
+
+iA = not na(time(timeframe.period, SA, TZ))
+iP = not na(time(timeframe.period, SP, TZ))
+aS = iA and not iA[1]
+aE = not iA and iA[1]
+pS = iP and not iP[1]
+pE = not iP and iP[1]
+
+var float aH = na
+var float aL = na
+var box[]  bA = array.new_box()
+var line[] lA = array.new_line()
+var box[]  bU = array.new_box()
+var box[]  bD = array.new_box()
+var line[] lU = array.new_line()
+var line[] lD = array.new_line()
+var int[]  pSt = array.new_int()
+
+trim()=>
+    while array.size(bA) > kS
+        bx = array.shift(bA)
+        if not na(bx)
+            box.delete(bx)
+        ln = array.shift(lA)
+        if not na(ln)
+            line.delete(ln)
+        ub = array.shift(bU)
+        if not na(ub)
+            box.delete(ub)
+        db = array.shift(bD)
+        if not na(db)
+            box.delete(db)
+        ul = array.shift(lU)
+        if not na(ul)
+            line.delete(ul)
+        dl = array.shift(lD)
+        if not na(dl)
+            line.delete(dl)
+        _ps = array.shift(pSt)
+
+lastIdx()=> array.size(bA) - 1
+
+if aS
+    aH := high
+    aL := low
+    bx = box.new(time, aH, time, aL, xloc=xloc.bar_time, bgcolor=color.new(#FFD54F, 85), border_color=color.new(#FFD54F, 0))
+    mid = (aH + aL) * 0.5
+    ln = line.new(time, mid, time, mid, xloc=xloc.bar_time, extend=extend.none, style=line.style_dashed, color=color.new(#FFD54F, 0), width=2)
+    array.push(bA, bx)
+    array.push(lA, ln)
+    array.push(bU, na)
+    array.push(bD, na)
+    array.push(lU, na)
+    array.push(lD, na)
+    array.push(pSt, na)
+    trim()
+
+if iA
+    aH := math.max(aH, high)
+    aL := math.min(aL, low)
+    idx = lastIdx()
+    if idx >= 0
+        bx = array.get(bA, idx)
+        if not na(bx)
+            box.set_top(bx, aH)
+            box.set_bottom(bx, aL)
+            box.set_right(bx, time)
+        ln = array.get(lA, idx)
+        if not na(ln)
+            m = (aH + aL) * 0.5
+            line.set_y1(ln, m)
+            line.set_y2(ln, m)
+            line.set_x2(ln, time)
+
+if aE
+    idx = lastIdx()
+    if idx >= 0
+        bx = array.get(bA, idx)
+        if not na(bx)
+            box.set_right(bx, time)
+        ln = array.get(lA, idx)
+        if not na(ln)
+            line.set_x2(ln, time)
+            line.set_extend(ln, extend.none)
+
+if pS and not na(aH) and not na(aL)
+    idx = lastIdx()
+    if idx >= 0
+        r = aH - aL
+        uT = aH + r
+        ub = box.new(time, uT, time, aH, xloc=xloc.bar_time, bgcolor=color.new(#A5D6A7, 85), border_color=color.new(#A5D6A7, 0))
+        uY = (uT + aH) * 0.5
+        ul = line.new(time, uY, time, uY, xloc=xloc.bar_time, extend=extend.right, style=line.style_dashed, color=color.new(#66BB6A, 0), width=2)
+        dB = aL - r
+        db = box.new(time, aL, time, dB, xloc=xloc.bar_time, bgcolor=color.new(#EF9A9A, 85), border_color=color.new(#EF9A9A, 0))
+        dY = (aL + dB) * 0.5
+        dl = line.new(time, dY, time, dY, xloc=xloc.bar_time, extend=extend.right, style=line.style_dashed, color=color.new(#E57373, 0), width=2)
+        array.set(bU, idx, ub)
+        array.set(bD, idx, db)
+        array.set(lU, idx, ul)
+        array.set(lD, idx, dl)
+        array.set(pSt, idx, time)
+
+if iP
+    idx = lastIdx()
+    if idx >= 0
+        ps = array.get(pSt, idx)
+        if not na(ps)
+            r = aH - aL
+            ub = array.get(bU, idx)
+            if not na(ub)
+                box.set_left(ub, ps)
+                box.set_right(ub, time)
+                box.set_bottom(ub, aH)
+                box.set_top(ub, aH + r)
+                ul = array.get(lU, idx)
+                if not na(ul)
+                    uy = (box.get_top(ub) + box.get_bottom(ub)) * 0.5
+                    line.set_y1(ul, uy)
+                    line.set_y2(ul, uy)
+                    line.set_x2(ul, time)
+            db = array.get(bD, idx)
+            if not na(db)
+                box.set_left(db, ps)
+                box.set_right(db, time)
+                box.set_top(db, aL)
+                box.set_bottom(db, aL - r)
+                dl = array.get(lD, idx)
+                if not na(dl)
+                    dy = (box.get_top(db) + box.get_bottom(db)) * 0.5
+                    line.set_y1(dl, dy)
+                    line.set_y2(dl, dy)
+                    line.set_x2(dl, time)
+
+if pE
+    idx = lastIdx()
+    if idx >= 0
+        ub = array.get(bU, idx)
+        if not na(ub)
+            box.set_right(ub, time)
+        db = array.get(bD, idx)
+        if not na(db)
+            box.set_right(db, time)
